@@ -158,7 +158,7 @@ video.call-vid{width:100%;max-height:38vh;background:#000;border-radius:14px;bor
   <div id="storyOwner" style="margin-bottom:10px;font-weight:700"></div>
   <img id="storyImg" style="max-width:100%;max-height:70vh;border-radius:14px;display:none">
   <div id="storyCaption" style="margin-top:14px;font-size:18px;text-align:center"></div>
-    <button id="storyLikeBtn" onclick="toggleStoryLike()" style="width:auto;margin:10px auto 4px;padding:8px 18px;background:#27272a;font-size:14px">🤍 Suka (0)</button>
+    <div style="display:flex;gap:8px;justify-content:center;margin:10px auto 4px"><button id="storyLikeBtn" onclick="toggleStoryLike()" style="width:auto;margin:0;padding:8px 18px;background:#27272a;font-size:14px">🤍 Suka (0)</button><button id="storyDelBtn" onclick="deleteCurrentStory()" style="display:none;width:auto;margin:0;padding:8px 14px;background:#991b1b;font-size:14px">🗑️ Hapus</button></div>
   <p style="font-size:11px;color:#a1a1aa;margin-top:20px">Ketuk layar untuk menutup</p>
 </div>
 
@@ -508,7 +508,7 @@ function startApp() {
       const likeCount = Object.keys(p.likes || {}).length;
       const cmts = Object.values(p.comments || {}).map(c => `<div style="font-size:12px;margin-top:4px">${nameWithBadge(c.user)}: ${c.text}</div>`).join("");
       return `<div class="card">
-        <div style="display:flex;align-items:center;gap:10px">${renderAvatar(p.user,40)}<div>${nameWithBadge(p.user)}</div></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><div style="display:flex;align-items:center;gap:10px">${renderAvatar(p.user,40)}<div>${nameWithBadge(p.user)}</div></div>${(p.user === me || me === "tama") ? `<button onclick="deletePost('${id}')" style="width:auto;margin:0;padding:4px 10px;background:#3f3f46;font-size:11px">🗑️ Hapus</button>` : ""}</div>
         ${p.text ? `<p style="margin-top:10px;font-size:14px">${p.text}</p>` : ""}
         ${p.img ? `<img class="post-img" src="${p.img}">` : ""}
         <div style="display:flex;gap:14px;margin-top:10px;font-size:13px">
@@ -541,6 +541,8 @@ window.openStory = (st) => {
   if (st.img) { img.src = st.img; img.style.display = "block"; } else { img.style.display = "none"; }
   document.getElementById("storyCaption").innerText = st.text || "";
   if (window.currentStoryId) window.renderStoryLikeBtn(window.currentStoryId);
+  const delBtn = document.getElementById("storyDelBtn");
+  if (delBtn) delBtn.style.display = (st.user === me || me === "tama") ? "inline-block" : "none";
   document.getElementById("storyModal").style.display = "flex";
 };
 
@@ -658,6 +660,20 @@ window.stopOrLeaveLive = async () => {
   }
   window.activeLiveHost = null;
   document.getElementById("liveModal").style.display = "none";
+};
+
+window.deleteCurrentStory = async () => {
+  if (!window.currentStoryId) return;
+  if (!confirm("Hapus story ini secara permanen?")) return;
+  const id = window.currentStoryId;
+  window.currentStoryId = null;
+  document.getElementById("storyModal").style.display = "none";
+  await set(ref(db, "stories/" + id), null);
+};
+
+window.deletePost = async (id) => {
+  if (!confirm("Hapus postingan ini secara permanen?")) return;
+  await set(ref(db, "posts/" + id), null);
 };
 </script>
 
