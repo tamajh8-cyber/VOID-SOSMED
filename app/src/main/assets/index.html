@@ -101,6 +101,16 @@ video.call-vid{width:100%;max-height:38vh;background:#000;border-radius:14px;bor
       <div>
         <h3 id="profName"></h3>
         <p id="profBio" style="font-size:12px;color:#a1a1aa">Member VOID SOSMED</p>
+      <div style="display:flex;gap:16px;margin-top:8px">
+        <div onclick="openFollowModal('followers')" style="cursor:pointer;text-align:center">
+          <div id="followerCount" style="font-weight:700;font-size:15px;color:#fff">0</div>
+          <div style="font-size:11px;color:#a1a1aa">Pengikut</div>
+        </div>
+        <div onclick="openFollowModal('following')" style="cursor:pointer;text-align:center">
+          <div id="followingCount" style="font-weight:700;font-size:15px;color:#fff">0</div>
+          <div style="font-size:11px;color:#a1a1aa">Mengikuti</div>
+        </div>
+      </div>
       </div>
     </div>
 
@@ -450,6 +460,10 @@ function startApp() {
       document.getElementById("myAvPreview").innerHTML = renderAvatar(me, 68);
       document.getElementById("profName").innerHTML = nameWithBadge(me);
       document.getElementById("frameSelect").value = usersCache[me].frame || "none";
+    const myFollowers = Object.keys(usersCache).filter(u => u !== me && usersCache[u]?.friends?.[me]);
+    const myFollowing = Object.keys(usersCache[me]?.friends || {}).filter(u => u !== me && usersCache[me].friends[u] && usersCache[u]);
+    document.getElementById("followerCount").innerText = myFollowers.length;
+    document.getElementById("followingCount").innerText = myFollowing.length;
     }
     const ul = document.getElementById("userList");
     ul.innerHTML = Object.keys(usersCache).filter(u => u !== me).map(u => {
@@ -520,6 +534,30 @@ window.openStory = (s) => {
 };
 
 if (me) startApp();
+
+window.openFollowModal = (mode) => {
+  const modal = document.getElementById("followModal");
+  const title = document.getElementById("followModalTitle");
+  const listEl = document.getElementById("followModalList");
+  const list = mode === "followers"
+    ? Object.keys(usersCache).filter(u => u !== me && usersCache[u]?.friends?.[me])
+    : Object.keys(usersCache[me]?.friends || {}).filter(u => u !== me && usersCache[me].friends[u] && usersCache[u]);
+  title.innerText = mode === "followers" ? `Pengikut (${list.length})` : `Mengikuti (${list.length})`;
+  listEl.innerHTML = list.length
+    ? list.map(u => `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #27272a">${renderAvatar(u, 36)}<div style="font-size:14px;color:#fff">${nameWithBadge(u)}</div></div>`).join("")
+    : `<p style="text-align:center;color:#71717a;font-size:13px;padding:20px 0">Belum ada data ${mode === "followers" ? "pengikut" : "mengikuti"}.</p>`;
+  modal.style.display = "flex";
+};
 </script>
+
+<div id="followModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:9999;align-items:center;justify-content:center;padding:16px">
+  <div style="background:#18181b;border:1px solid #27272a;border-radius:16px;width:100%;max-width:360px;max-height:70vh;display:flex;flex-direction:column;overflow:hidden">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid #27272a">
+      <b id="followModalTitle" style="font-size:15px;color:#fff">Daftar Pengikut</b>
+      <button onclick="document.getElementById('followModal').style.display='none'" style="width:auto;margin:0;padding:4px 10px;background:#27272a;font-size:12px">Tutup</button>
+    </div>
+    <div id="followModalList" style="padding:12px 16px;overflow-y:auto"></div>
+  </div>
+</div>
 </body>
 </html>
