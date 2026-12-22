@@ -47,7 +47,7 @@ public class MainActivity extends AppCompatActivity {
         super.onActivityResult(req, res, data);
         if (req == 100 && filePathCallback != null) {
             Uri[] results = (res == Activity.RESULT_OK && data != null && data.getData() != null)
-                    ? new Uri[]{data.getData()} : null;
+                ? new Uri[]{data.getData()} : null;
             filePathCallback.onReceiveValue(results);
             filePathCallback = null;
         }
