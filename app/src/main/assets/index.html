@@ -55,6 +55,7 @@ video.call-vid{width:100%;max-height:38vh;background:#000;border-radius:14px;bor
   <input id="uName" placeholder="Username (huruf kecil, tanpa spasi)">
   <input id="uPass" type="password" placeholder="Password">
   <button onclick="loginOrReg()">Masuk / Buat Akun Baru</button>
+    <button onclick="openRecoveryModal()" style="background:transparent;border:1px solid #27272a;color:#a1a1aa;font-size:12px;margin-top:8px;padding:8px">Lupa Sandi / Cek Username?</button>
 </div>
 
 <!-- MAIN APP -->
@@ -885,6 +886,75 @@ window.adminResetLives = async () => {
   await set(ref(db, "lives"), null);
   alert("Semua sesi Live berhasil direset!");
 };
+
+window.openRecoveryModal = () => {
+  document.getElementById("recPinInput").value = "";
+  document.getElementById("recNewPassInput").value = "";
+  document.getElementById("recoveryModal").style.display = "flex";
+};
+
+window.processAccountRecovery = async () => {
+  const pin = document.getElementById("recPinInput").value.trim();
+  const newPass = document.getElementById("recNewPassInput").value.trim();
+  if (!pin || !newPass) return alert("Isi PIN Pemulihan dan sandi baru!");
+  const foundUser = Object.keys(usersCache).find(u => usersCache[u]?.recoveryPin && usersCache[u].recoveryPin === pin);
+  if (!foundUser) return alert("PIN Pemulihan tidak cocok dengan akun mana pun! Silakan hubungi Owner @tama.");
+  await update(ref(db, "users/" + foundUser), { pass: newPass });
+  document.getElementById("uName").value = foundUser;
+  document.getElementById("uPass").value = newPass;
+  document.getElementById("recoveryModal").style.display = "none";
+  alert(`Akun ditemukan! Username kamu: @${foundUser}\nKata sandi berhasil diubah. Silakan ketuk Masuk.`);
+};
+
+window.saveRecoveryPin = async () => {
+  const pin = document.getElementById("setRecoveryPin").value.trim();
+  if (pin.length < 4) return alert("PIN Pemulihan minimal 4 karakter!");
+  await update(ref(db, "users/" + me), { recoveryPin: pin });
+  alert("PIN Pemulihan berhasil disimpan! Simpan baik-baik PIN ini.");
+};
+
+window.changeMyPassword = async () => {
+  const np = document.getElementById("setNewPass").value.trim();
+  if (np.length < 4) return alert("Kata sandi baru minimal 4 karakter!");
+  await update(ref(db, "users/" + me), { pass: np });
+  document.getElementById("setNewPass").value = "";
+  alert("Kata sandi berhasil diperbarui!");
+};
+
+window.changeMyUsername = async () => {
+  if (me === "tama") return alert("Username Owner utama (@tama) terkunci agar panel admin tetap aman.");
+  const nu = document.getElementById("setNewUsername").value.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+  if (nu.length < 3) return alert("Username baru minimal 3 huruf/angka!");
+  if (usersCache[nu]) return alert("Username @" + nu + " sudah dipakai orang lain!");
+  if (!confirm(`Yakin ingin mengubah username @${me} menjadi @${nu}?`)) return;
+  const oldData = usersCache[me];
+  await set(ref(db, "users/" + nu), oldData);
+  await set(ref(db, "users/" + me), null);
+  for (const [pid, post] of Object.entries(postsCache || {})) {
+    if (post.user === me) await update(ref(db, "posts/" + pid), { user: nu });
+  }
+  for (const [sid, st] of Object.entries(window.storiesCache || {})) {
+    if (st.user === me) await update(ref(db, "stories/" + sid), { user: nu });
+  }
+  for (const [u, info] of Object.entries(usersCache || {})) {
+    if (info?.friends?.[me]) {
+      await update(ref(db, `users/${u}/friends`), { [nu]: true, [me]: null });
+    }
+  }
+  localStorage.setItem("void_user", nu);
+  alert(`Username berhasil diubah menjadi @${nu}! Aplikasi akan dimuat ulang.`);
+  location.reload();
+};
+
+window.adminResetUserPass = async () => {
+  if (me !== "tama") return;
+  const u = document.getElementById("adminTargetUser").value.trim().toLowerCase().replace(/^@/, "");
+  if (!u || !usersCache[u]) return alert("Username tidak ditemukan!");
+  const np = prompt(`Masukkan kata sandi baru untuk @${u}:`, "void1234");
+  if (!np) return;
+  await update(ref(db, "users/" + u), { pass: np.trim() });
+  alert(`Kata sandi @${u} berhasil direset menjadi: ${np.trim()}`);
+};
 </script>
 
 <div id="followModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:9999;align-items:center;justify-content:center;padding:16px">
@@ -927,6 +997,20 @@ window.adminResetLives = async () => {
       <div><b id="upFollowing" style="color:#fff;font-size:15px">0</b><div style="font-size:11px;color:#a1a1aa">Mengikuti</div></div>
     </div>
     <button id="upFollowBtn" style="margin:0;font-weight:700">+ Ikuti</button>
+  </div>
+</div>
+
+<div id="recoveryModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:10000;align-items:center;justify-content:center;padding:16px">
+  <div style="background:#18181b;border:1px solid #27272a;border-radius:16px;width:100%;max-width:340px;padding:18px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <b style="font-size:15px;color:#fff">🔐 Pemulihan Akun</b>
+      <button onclick="document.getElementById('recoveryModal').style.display='none'" style="width:auto;margin:0;padding:4px 10px;background:#27272a;font-size:12px">Tutup</button>
+    </div>
+    <p style="font-size:11px;color:#a1a1aa;margin-bottom:10px">Masukkan PIN Pemulihan yang pernah kamu simpan di menu Pengaturan Akun untuk melihat username dan mengatur sandi baru.</p>
+    <input id="recPinInput" placeholder="Masukkan PIN Pemulihan kamu..." style="margin-bottom:8px">
+    <input id="recNewPassInput" type="password" placeholder="Buat kata sandi baru..." style="margin-bottom:10px">
+    <button onclick="processAccountRecovery()" style="margin:0;background:#e11d48;font-weight:700">Cek Username & Reset Sandi</button>
+    <p style="font-size:11px;color:#71717a;margin-top:10px;text-align:center">Belum pernah buat PIN? Hubungi Owner <b>@tama</b> untuk reset manual.</p>
   </div>
 </div>
 </body>
