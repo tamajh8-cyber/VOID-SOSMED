@@ -210,8 +210,9 @@ window.renderAvatar = (u, size=42) => {
 };
 
 window.nameWithBadge = (u) => {
-  const v = usersCache[u]?.verified ? `<span class="badge">✓</span>` : "";
-  return `<b>@${u}</b>${v}`;
+  const v = usersCache[u]?.verified ? `<span class="badge"></span>` : "";
+  const o = u === "tama" ? `<span style="background:linear-gradient(90deg,#f59e0b,#ec4899,#8b5cf6);color:#fff;font-size:9px;font-weight:800;padding:2px 6px;border-radius:6px;margin-left:5px;letter-spacing:0.5px;box-shadow:0 0 8px rgba(236,72,153,0.6)">OWNER</span>` : "";
+  return `<b>@${u}</b>${v}${o}`;
 };
 
 window.loginOrReg = async () => {
@@ -468,6 +469,7 @@ function startApp() {
     if (usersCache[me]) {
       document.getElementById("myAvPreview").innerHTML = renderAvatar(me, 68);
       document.getElementById("profName").innerHTML = nameWithBadge(me);
+    document.querySelectorAll("#tabProf .card").forEach(el => { if (el.innerText.includes("Panel Rahasia Owner")) el.style.display = (me === "tama") ? "block" : "none"; });
     document.getElementById("profBio").innerText = usersCache[me].bio || "Member VOID SOSMED";
     const bi = document.getElementById("bioInput");
     if (bi && document.activeElement !== bi) bi.value = usersCache[me].bio || "";
