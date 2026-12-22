@@ -142,6 +142,13 @@ video.call-vid{width:100%;max-height:38vh;background:#000;border-radius:14px;bor
       <input id="targetVerify" placeholder="Username yang mau dikasih Centang Biru">
       <button class="sec" onclick="grantVerified()">Aktifkan / Cabut Centang Biru</button>
     </div>
+    <div class="card" style="margin-top:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <b style="font-size:14px;color:#fff">👥 Ganti / Tambah Akun</b>
+        <button onclick="openAddAccountModal()" style="width:auto;margin:0;padding:5px 10px;font-size:11px;background:#e11d48">+ Tambah Akun</button>
+      </div>
+      <div id="savedAccountsList" style="display:flex;flex-direction:column;gap:6px"></div>
+    </div>
     <button class="sec" style="margin-top:18px;color:#f87171" onclick="logout()">Keluar Akun</button>
   </div>
 
@@ -955,6 +962,88 @@ window.adminResetUserPass = async () => {
   await update(ref(db, "users/" + u), { pass: np.trim() });
   alert(`Kata sandi @${u} berhasil direset menjadi: ${np.trim()}`);
 };
+
+window.getSavedAccounts = () => {
+  try { return JSON.parse(localStorage.getItem("void_accounts") || "{}"); }
+  catch (e) { return {}; }
+};
+
+window.saveAccountToDevice = (u, pass) => {
+  if (!u) return;
+  const accs = window.getSavedAccounts();
+  accs[u] = { pass: pass || accs[u]?.pass || "", savedAt: Date.now() };
+  localStorage.setItem("void_accounts", JSON.stringify(accs));
+};
+
+window.renderSavedAccounts = () => {
+  const box = document.getElementById("savedAccountsList");
+  if (!box) return;
+  if (me && usersCache[me]) {
+    window.saveAccountToDevice(me, usersCache[me].pass || "");
+  }
+  const accs = window.getSavedAccounts();
+  const keys = Object.keys(accs);
+  if (!keys.length) {
+    box.innerHTML = `<div style="font-size:12px;color:#71717a">Belum ada akun tersimpan.</div>`;
+    return;
+  }
+  box.innerHTML = keys.map(u => {
+    const isCurrent = (u === me);
+    return `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:#09090b;border:1px solid ${isCurrent ? "#e11d48" : "#27272a"};border-radius:10px">
+      <div onclick="switchAccount('${u}')" style="display:flex;align-items:center;gap:8px;cursor:pointer;flex:1">
+        ${renderAvatar(u, 32)}
+        <div style="font-size:13px;color:#fff">${nameWithBadge(u)}</div>
+      </div>
+      ${isCurrent
+        ? `<span style="font-size:11px;color:#f43f5e;font-weight:700">● Aktif</span>`
+        : `<div style="display:flex;gap:6px">
+            <button onclick="switchAccount('${u}')" style="width:auto;margin:0;padding:4px 10px;font-size:11px;background:#27272a">Pindah</button>
+            <button onclick="removeSavedAccount('${u}')" style="width:auto;margin:0;padding:4px 8px;font-size:11px;background:#3f1d24;color:#fda4af">✕</button>
+          </div>`}
+    </div>`;
+  }).join("");
+};
+
+window.switchAccount = (u) => {
+  if (!u || u === me) return;
+  if (!usersCache[u]) return alert("Akun @" + u + " tidak ditemukan di server!");
+  if (usersCache[u].banned && u !== "tama") return alert("Akun @" + u + " sedang diblokir!");
+  localStorage.setItem("void_user", u);
+  location.reload();
+};
+
+window.removeSavedAccount = (u) => {
+  const accs = window.getSavedAccounts();
+  delete accs[u];
+  localStorage.setItem("void_accounts", JSON.stringify(accs));
+  window.renderSavedAccounts();
+};
+
+window.openAddAccountModal = () => {
+  document.getElementById("extraUser").value = "";
+  document.getElementById("extraPass").value = "";
+  document.getElementById("addAccountModal").style.display = "flex";
+};
+
+window.submitExtraAccount = async () => {
+  const u = document.getElementById("extraUser").value.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+  const pass = document.getElementById("extraPass").value.trim();
+  if (u.length < 3 || !pass) return alert("Username minimal 3 huruf/angka dan isi kata sandi!");
+  if (usersCache[u]) {
+    if (usersCache[u].pass !== pass) return alert("Kata sandi untuk @" + u + " salah!");
+    if (usersCache[u].banned && u !== "tama") return alert("Akun ini diblokir!");
+  } else {
+    await set(ref(db, "users/" + u), { pass, verified: false, frame: "none", friends: { [u]: true } });
+  }
+  if (me && usersCache[me]) window.saveAccountToDevice(me, usersCache[me].pass || "");
+  window.saveAccountToDevice(u, pass);
+  localStorage.setItem("void_user", u);
+  location.reload();
+};
+
+setInterval(() => {
+  if (me && Object.keys(usersCache).length) window.renderSavedAccounts();
+}, 2000);
 </script>
 
 <div id="followModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:9999;align-items:center;justify-content:center;padding:16px">
@@ -1011,6 +1100,19 @@ window.adminResetUserPass = async () => {
     <input id="recNewPassInput" type="password" placeholder="Buat kata sandi baru..." style="margin-bottom:10px">
     <button onclick="processAccountRecovery()" style="margin:0;background:#e11d48;font-weight:700">Cek Username & Reset Sandi</button>
     <p style="font-size:11px;color:#71717a;margin-top:10px;text-align:center">Belum pernah buat PIN? Hubungi Owner <b>@tama</b> untuk reset manual.</p>
+  </div>
+</div>
+
+<div id="addAccountModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:10000;align-items:center;justify-content:center;padding:16px">
+  <div style="background:#18181b;border:1px solid #27272a;border-radius:16px;width:100%;max-width:340px;padding:18px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <b style="font-size:15px;color:#fff">➕ Tambah / Masuk Akun Lain</b>
+      <button onclick="document.getElementById('addAccountModal').style.display='none'" style="width:auto;margin:0;padding:4px 10px;background:#27272a;font-size:12px">Tutup</button>
+    </div>
+    <p style="font-size:11px;color:#a1a1aa;margin-bottom:10px">Masuk ke akun yang sudah ada atau buat username baru. Akun lama tetap tersimpan di HP ini.</p>
+    <input id="extraUser" placeholder="Username baru / akun lain..." style="margin-bottom:8px">
+    <input id="extraPass" type="password" placeholder="Kata sandi..." style="margin-bottom:10px">
+    <button onclick="submitExtraAccount()" style="margin:0;background:#e11d48;font-weight:700">Masuk / Daftar & Simpan</button>
   </div>
 </div>
 </body>
