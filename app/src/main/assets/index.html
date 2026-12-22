@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>VOID SOSMED</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,sans-serif}
+body{background:#09090b;color:#f4f4f5;padding-bottom:68px;overflow-x:hidden}
+.header{position:sticky;top:0;z-index:20;background:rgba(9,9,11,.92);backdrop-filter:blur(10px);padding:14px 16px;border-bottom:1px solid #27272a;display:flex;justify-content:space-between;align-items:center}
+.logo{font-weight:900;font-size:20px;background:linear-gradient(90deg,#a855f7,#ec4899,#f59e0b);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:1px}
+.card{background:#121216;border:1px solid #27272a;border-radius:16px;padding:14px;margin:12px}
+input,textarea,select{width:100%;background:#18181b;border:1px solid #3f3f46;color:#fff;padding:11px;border-radius:12px;margin-top:8px;font-size:14px}
+button{background:linear-gradient(135deg,#9333ea,#db2777);color:#fff;border:none;padding:11px 16px;border-radius:12px;font-weight:700;cursor:pointer;margin-top:10px;width:100%}
+button.sec{background:#27272a;margin-top:6px}
+.nav{position:fixed;bottom:0;left:0;right:0;background:#09090b;border-top:1px solid #27272a;display:flex;justify-content:space-around;padding:10px 0;z-index:30}
+.nav div{font-size:12px;color:#a1a1aa;text-align:center;cursor:pointer}
+.nav div.active{color:#e879f9;font-weight:700}
+.av-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;flex-shrink:0}
+.av-media{width:100%;height:100%;border-radius:50%;object-fit:cover;background:#27272a;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;overflow:hidden}
+.frame-none{padding:2px;background:#3f3f46}
+.frame-gold{padding:3px;background:conic-gradient(#fde047,#ca8a04,#fef08a,#b45309,#fde047);box-shadow:0 0 12px rgba(250,204,21,.7);animation:spin 4s linear infinite}
+.frame-demon{padding:3px;background:conic-gradient(#ef4444,#7f1d1d,#f97316,#dc2626,#ef4444);box-shadow:0 0 14px rgba(239,68,68,.8)}
+.frame-cyber{padding:3px;background:conic-gradient(#06b6d4,#8b5cf6,#ec4899,#06b6d4);box-shadow:0 0 14px rgba(6,182,212,.8)}
+.frame-royal{padding:3px;background:linear-gradient(45deg,#f59e0b,#ec4899,#8b5cf6,#3b82f6);box-shadow:0 0 16px rgba(236,72,153,.9)}
+.frame-gold>*,.frame-demon>*,.frame-cyber>*,.frame-royal>*{animation:none}
+@keyframes spin{0%{filter:hue-rotate(0deg)}100%{filter:hue-rotate(360deg)}}
+.badge{display:inline-block;background:#38bdf8;color:#000;border-radius:50%;width:15px;height:15px;font-size:10px;line-height:15px;text-align:center;font-weight:900;margin-left:4px;vertical-align:middle}
+.story-bar{display:flex;gap:12px;overflow-x:auto;padding:12px 14px;border-bottom:1px solid #27272a}
+.story-item{text-align:center;width:68px;flex-shrink:0;font-size:11px}
+.story-ring{padding:2px;border-radius:50%;background:linear-gradient(45deg,#f59e0b,#ec4899,#8b5cf6)}
+.post-img{width:100%;border-radius:12px;margin-top:10px;max-height:360px;object-fit:cover}
+.chat-box{height:64vh;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.bubble{background:#18181b;padding:10px 12px;border-radius:14px;max-width:82%;border:1px solid #27272a}
+.bubble.me{align-self:flex-end;background:#3b0764;border-color:#7e22ce}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:50;display:none;flex-direction:column;justify-content:center;align-items:center;padding:20px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">VOID SOSMED</div>
+  <div id="topUser" style="font-size:12px;color:#a1a1aa"></div>
+</div>
+
+<!-- AUTH -->
+<div id="authView" class="card" style="margin-top:40px">
+  <h2 style="margin-bottom:4px">Masuk / Daftar VOID</h2>
+  <p style="font-size:12px;color:#a1a1aa;margin-bottom:10px">Akun tersimpan online 24 jam di cloud</p>
+  <input id="uName" placeholder="Username (huruf kecil, tanpa spasi)">
+  <input id="uPass" type="password" placeholder="Password">
+  <button onclick="loginOrReg()">Masuk / Buat Akun Baru</button>
+</div>
+
+<!-- MAIN APP -->
+<div id="appView" class="hidden">
+  <div id="tabHome">
+    <div class="story-bar" id="storyBar"></div>
+    <div id="feedList"></div>
+  </div>
+
+  <div id="tabPost" class="hidden card">
+    <h3>Buat Postingan / Story</h3>
+    <textarea id="postText" rows="3" placeholder="Tulis caption atau status..."></textarea>
+    <label style="display:block;font-size:12px;color:#a1a1aa;margin-top:10px">Pilih Foto (Opsional):</label>
+    <input type="file" id="postFile" accept="image/*">
+    <button onclick="submitPost('feed')">Posting ke Feed</button>
+    <button class="sec" onclick="submitPost('story')">Upload ke Story 24 Jam (Khusus Teman)</button>
+  </div>
+
+  <div id="tabChat" class="hidden">
+    <div class="chat-box" id="chatBox"></div>
+    <div style="display:flex;gap:8px;padding:10px;background:#09090b;position:fixed;bottom:52px;left:0;right:0">
+      <input id="chatMsg" style="margin:0" placeholder="Ketik pesan global...">
+      <button style="margin:0;width:auto" onclick="sendChat()">Kirim</button>
+    </div>
+  </div>
+
+  <div id="tabFriends" class="hidden card">
+    <h3>Cari & Berteman</h3>
+    <p style="font-size:12px;color:#a1a1aa">Berteman untuk saling melihat Story 24 jam</p>
+    <div id="userList" style="margin-top:10px"></div>
+  </div>
+
+  <div id="tabProfile" class="hidden card">
+    <div style="display:flex;align-items:center;gap:14px">
+      <div id="myAvPreview"></div>
+      <div>
+        <h3 id="profName"></h3>
+        <p id="profBio" style="font-size:12px;color:#a1a1aa">Member VOID SOSMED</p>
+      </div>
+    </div>
+
+    <label style="display:block;font-size:12px;color:#e879f9;margin-top:16px;font-weight:700">Upload Avatar Video Bergerak / Foto:</label>
+    <input type="file" id="avFile" accept="video/*,image/*">
+    <button onclick="saveAvatar()">Pasang Avatar Bergerak</button>
+
+    <label style="display:block;font-size:12px;color:#facc15;margin-top:16px;font-weight:700">Pilih Bingkai Avatar Mewah:</label>
+    <select id="frameSelect" onchange="saveFrame()">
+      <option value="none">Standar (Polos)</option>
+      <option value="gold">Royal Gold (Emas Berputar)</option>
+      <option value="demon">Demon Flame (Api Merah VIP)</option>
+      <option value="cyber">Cyber Neon (Sultan Biru)</option>
+      <option value="royal">Mythic Galaxy (Eksklusif)</option>
+    </select>
+
+    <div style="margin-top:20px;padding-top:14px;border-top:1px solid #27272a">
+      <p style="font-size:12px;color:#38bdf8;font-weight:700">Panel Rahasia Owner (Centang Biru)</p>
+      <input id="adminCode" placeholder="Masukkan Kode Rahasia Admin">
+      <input id="targetVerify" placeholder="Username yang mau dikasih Centang Biru">
+      <button class="sec" onclick="grantVerified()">Aktifkan / Cabut Centang Biru</button>
+    </div>
+    <button class="sec" style="margin-top:18px;color:#f87171" onclick="logout()">Keluar Akun</button>
+  </div>
+
+  <div class="nav">
+    <div class="active" onclick="switchTab('Home',this)">🏠<br>Beranda</div>
+    <div onclick="switchTab('Friends',this)">👥<br>Teman</div>
+    <div onclick="switchTab('Post',this)">➕<br>Posting</div>
+    <div onclick="switchTab('Chat',this)">💬<br>Global</div>
+    <div onclick="switchTab('Profile',this)">👤<br>Profil</div>
+  </div>
+</div>
+
+<!-- STORY VIEWER -->
+<div id="storyModal" class="modal" onclick="this.style.display='none'">
+  <div id="storyOwner" style="margin-bottom:10px;font-weight:700"></div>
+  <img id="storyImg" style="max-width:100%;max-height:70vh;border-radius:14px;display:none">
+  <div id="storyCaption" style="margin-top:14px;font-size:18px;text-align:center"></div>
+  <p style="font-size:11px;color:#a1a1aa;margin-top:20px">Ketuk layar untuk menutup</p>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://gstatic.com";
+import { getDatabase, ref, set, get, push, onValue, update } from "https://gstatic.com";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCQNpmpiPQFKjRRnv3xuk247n6VDRXcNpk",
+  authDomain: "void-sosmed.firebaseapp.com",
+  databaseURL: "https://firebasedatabase.app",
+  projectId: "void-sosmed",
+  storageBucket: "void-sosmed.firebasestorage.app",
+  messagingSenderId: "652146659955",
+  appId: "1:652146659955:web:d610bceefbb1d96c711006"
+};
+
+const ADMIN_SECRET = "VOID777";
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+let me = localStorage.getItem("void_user") || "";
+let usersCache = {};
+
+window.renderAvatar = (u, size=42) => {
+  const info = usersCache[u] || {};
+  const frame = info.frame || "none";
+  const media = info.avatar || "";
+  let inner = `<span>${(u[0]||"?").toUpperCase()}</span>`;
+  if (media.startsWith("data:video")) {
+    inner = `<video src="${media}" autoplay loop muted playsinline style="width:100%;height:100%;object-fit:cover"></video>`;
+  } else if (media.startsWith("data:image")) {
+    inner = `<img src="${media}" style="width:100%;height:100%;object-fit:cover">`;
+  }
+  return `<div class="av-wrap frame-${frame}" style="width:${size}px;height:${size}px"><div class="av-media">${inner}</div></div>`;
+};
+
+window.nameWithBadge = (u) => {
+  const v = usersCache[u]?.verified ? `<span class="badge">✓</span>` : "";
+  return `<b>@${u}</b>${v}`;
+};
+
+window.loginOrReg = async () => {
+  const u = document.getElementById("uName").value.trim().toLowerCase().replace(/[^a-z0-9_]/g,"");
+  const p = document.getElementById("uPass").value.trim();
+  if (!u || !p) return alert("Isi username dan password!");
+  const snap = await get(ref(db, "users/" + u));
+  if (snap.exists()) {
+    if (snap.val().pass !== p) return alert("Password salah!");
+  } else {
+    await set(ref(db, "users/" + u), { pass: p, frame: "gold", verified: false, friends: { [u]: true } });
+  }
+  me = u;
+  localStorage.setItem("void_user", u);
+  startApp();
+};
+
+window.logout = () => { localStorage.removeItem("void_user"); location.reload(); };
+
+window.switchTab = (name, el) => {
+  ["Home","Friends","Post","Chat","Profile"].forEach(t => document.getElementById("tab"+t).classList.add("hidden"));
+  document.getElementById("tab"+name).classList.remove("hidden");
+  document.querySelectorAll(".nav div").forEach(d => d.classList.remove("active"));
+  if(el) el.classList.add("active");
+};
+
+function fileToBase64(file, isImage=true) {
+  return new Promise((resolve) => {
+    if (!file) return resolve("");
+    if (!isImage && file.size > 1800000) {
+      alert("Ukuran video maksimal 1.8 MB agar ringan dimuat!");
+      return resolve("");
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      if (!isImage) return resolve(e.target.result);
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        const scale = Math.min(1, 600 / img.width);
+        c.width = img.width * scale;
+        c.height = img.height * scale;
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL("image/jpeg", 0.72));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+window.saveAvatar = async () => {
+  const f = document.getElementById("avFile").files[0];
+  if (!f) return alert("Pilih file video/foto dulu!");
+  const isImg = f.type.startsWith("image/");
+  const b64 = await fileToBase64(f, isImg);
+  if (!b64) return;
+  await update(ref(db, "users/" + me), { avatar: b64 });
+  alert("Avatar berhasil dipasang!");
+};
+
+window.saveFrame = async () => {
+  const val = document.getElementById("frameSelect").value;
+  await update(ref(db, "users/" + me), { frame: val });
+};
+
+window.grantVerified = async () => {
+  const code = document.getElementById("adminCode").value.trim();
+  const target = document.getElementById("targetVerify").value.trim().toLowerCase();
+  if (code !== ADMIN_SECRET) return alert("Kode Rahasia Admin salah!");
+  if (!usersCache[target]) return alert("Username tidak ditemukan!");
+  const cur = !!usersCache[target].verified;
+  await update(ref(db, "users/" + target), { verified: !cur });
+  alert(`Status Centang Biru @${target} diubah menjadi: ${!cur ? "AKTIF" : "NONAKTIF"}`);
+};
+
+window.toggleFriend = async (target) => {
+  const isF = usersCache[me]?.friends?.[target];
+  await update(ref(db, `users/${me}/friends`), { [target]: isF ? null : true });
+};
+
+window.submitPost = async (type) => {
+  const text = document.getElementById("postText").value.trim();
+  const file = document.getElementById("postFile").files[0];
+  const img = await fileToBase64(file, true);
+  if (!text && !img) return alert("Isi teks atau pilih foto!");
+  const path = type === "story" ? "stories" : "posts";
+  await push(ref(db, path), { user: me, text, img, ts: Date.now(), likes: {} });
+  document.getElementById("postText").value = "";
+  document.getElementById("postFile").value = "";
+  alert(type === "story" ? "Story 24 jam terbit!" : "Postingan terbit!");
+  switchTab("Home", document.querySelector(".nav div"));
+};
+
+window.likePost = async (id) => {
+  const liked = postsCache[id]?.likes?.[me];
+  await update(ref(db, `posts/${id}/likes`), { [me]: liked ? null : true });
+};
+
+window.commentPost = async (id) => {
+  const c = prompt("Tulis komentar:");
+  if (!c) return;
+  await push(ref(db, `posts/${id}/comments`), { user: me, text: c });
+};
+
+window.sendChat = async () => {
+  const m = document.getElementById("chatMsg").value.trim();
+  if (!m) return;
+  await push(ref(db, "global_chat"), { user: me, text: m, ts: Date.now() });
+  document.getElementById("chatMsg").value = "";
+};
+
+let postsCache = {};
+
+function startApp() {
+  document.getElementById("authView").classList.add("hidden");
+  document.getElementById("appView").classList.remove("hidden");
+  document.getElementById("topUser").innerText = "@" + me;
+
+  onValue(ref(db, "users"), (snap) => {
+    usersCache = snap.val() || {};
+    if (usersCache[me]) {
+      document.getElementById("myAvPreview").innerHTML = renderAvatar(me, 68);
+      document.getElementById("profName").innerHTML = nameWithBadge(me);
+      document.getElementById("frameSelect").value = usersCache[me].frame || "none";
+    }
+    const ul = document.getElementById("userList");
+    ul.innerHTML = Object.keys(usersCache).filter(u => u !== me).map(u => {
+      const isF = usersCache[me]?.friends?.[u];
+      return `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #27272a">
+        <div style="display:flex;align-items:center;gap:10px">${renderAvatar(u,40)}<div>${nameWithBadge(u)}</div></div>
+        <button style="width:auto;margin:0;padding:6px 12px" class="${isF?'sec':''}" onclick="toggleFriend('${u}')">${isF?'Berteman ✓':'+ Pertemanan'}</button>
+      </div>`;
+    }).join("");
+  });
+
+  onValue(ref(db, "stories"), (snap) => {
+    const data = snap.val() || {};
+    const now = Date.now();
+    const myFriends = usersCache[me]?.friends || { [me]: true };
+    const sb = document.getElementById("storyBar");
+    sb.innerHTML = Object.entries(data)
+      .filter(([_, s]) => (now - s.ts < 86400000) && (s.user === me || myFriends[s.user]))
+      .map(([id, s]) => `<div class="story-item" onclick='openStory(${JSON.stringify(s).replace(/'/g,"&#39;")})'>
+        <div class="story-ring">${renderAvatar(s.user, 56)}</div>
+        <div style="margin-top:4px;overflow:hidden;text-overflow:ellipsis">@${s.user}</div>
+      </div>`).join("") || `<div style="font-size:12px;color:#71717a">Belum ada story teman dalam 24 jam terakhir</div>`;
+  });
+
+  onValue(ref(db, "posts"), (snap) => {
+    postsCache = snap.val() || {};
+    const fl = document.getElementById("feedList");
+    fl.innerHTML = Object.entries(postsCache).reverse().map(([id, p]) => {
+      const likeCount = Object.keys(p.likes || {}).length;
+      const cmts = Object.values(p.comments || {}).map(c => `<div style="font-size:12px;margin-top:4px">${nameWithBadge(c.user)}: ${c.text}</div>`).join("");
+      return `<div class="card">
+        <div style="display:flex;align-items:center;gap:10px">${renderAvatar(p.user,40)}<div>${nameWithBadge(p.user)}</div></div>
+        ${p.text ? `<p style="margin-top:10px;font-size:14px">${p.text}</p>` : ""}
+        ${p.img ? `<img class="post-img" src="${p.img}">` : ""}
+        <div style="display:flex;gap:14px;margin-top:10px;font-size:13px">
+          <span style="cursor:pointer" onclick="likePost('${id}')">❤️ ${likeCount} Suka</span>
+          <span style="cursor:pointer" onclick="commentPost('${id}')">💬 Komentar</span>
+        </div>
+        ${cmts ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #27272a">${cmts}</div>` : ""}
+      </div>`;
+    }).join("");
+  });
+
+  onValue(ref(db, "global_chat"), (snap) => {
+    const data = snap.val() || {};
+    const cb = document.getElementById("chatBox");
+    cb.innerHTML = Object.values(data).slice(-50).map(m => `
+      <div class="bubble ${m.user===me?'me':''}">
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">${renderAvatar(m.user,24)}<span style="font-size:12px">${nameWithBadge(m.user)}</span></div>
+        <div style="font-size:14px">${m.text}</div>
+      </div>`).join("");
+    cb.scrollTop = cb.scrollHeight;
+  });
+}
+
+window.openStory = (s) => {
+  document.getElementById("storyOwner").innerHTML = nameWithBadge(s.user);
+  const img = document.getElementById("storyImg");
+  if (s.img) { img.src = s.img; img.style.display = "block"; } else { img.style.display = "none"; }
+  document.getElementById("storyCaption").innerText = s.text || "";
+  document.getElementById("storyModal").style.display = "flex";
+};
+
+if (me) startApp();
+</script>
+</body>
+</html>
