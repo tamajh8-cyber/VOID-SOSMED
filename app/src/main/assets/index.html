@@ -156,8 +156,8 @@ video.call-vid{width:100%;max-height:38vh;background:#000;border-radius:14px;bor
 </div>
 
 <script type="module">
-import { initializeApp } from "https://gstatic.comfirebase-app.js";
-import { getDatabase, ref, set, get, push, onValue, update, remove } from "https://gstatic.comfirebase-database.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, set, get, push, onValue, update, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCQNpmpiPQFKjRRnv3xuk247n6VDRXcNpk",
@@ -348,7 +348,7 @@ window.toggleVN = async () => {
 let pc = null;
 let localStream = null;
 let activeCallPeer = "";
-const rtcCfg = { iceServers: [{ urls: "stun:google.com" }] };
+const rtcCfg = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
 
 window.startCall = async (target, isVideo) => {
   activeCallPeer = target;
