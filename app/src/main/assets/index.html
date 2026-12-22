@@ -679,7 +679,7 @@ window.deletePost = async (id) => {
 
 window.rtcPeers = {};
 window.viewerPeer = null;
-const rtcConfig = { iceServers: [{ urls: "stun:google.com" }] };
+const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
 
 window.openUserProfile = (u) => {
   if (!u || !usersCache[u]) return;
