@@ -39,6 +39,20 @@ button.sec{background:#27272a;margin-top:6px}
 .rec-active{background:#dc2626!important;animation:pulse 1s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
 video.call-vid{width:100%;max-height:38vh;background:#000;border-radius:14px;border:1px solid #3f3f46;object-fit:cover}
+
+@keyframes giftPop {
+  0% { transform: scale(0.3) translateY(30px); opacity: 0; }
+  20% { transform: scale(1.15) translateY(0); opacity: 1; }
+  80% { transform: scale(1) translateY(-10px); opacity: 1; }
+  100% { transform: scale(0.9) translateY(-40px); opacity: 0; }
+}
+.gift-anim-box {
+  position: fixed; top: 38%; left: 50%; transform: translate(-50%, -50%);
+  z-index: 10005; text-align: center; pointer-events: none;
+  animation: giftPop 3s ease forwards;
+  background: rgba(9,9,11,0.88); border: 2px solid #f59e0b;
+  padding: 16px 24px; border-radius: 20px; box-shadow: 0 0 25px rgba(245,158,11,0.6);
+}
 </style>
 </head>
 <body>
@@ -112,6 +126,10 @@ video.call-vid{width:100%;max-height:38vh;background:#000;border-radius:14px;bor
           <div id="followingCount" style="font-weight:700;font-size:15px;color:#fff">0</div>
           <div style="font-size:11px;color:#a1a1aa">Mengikuti</div>
         </div>
+      </div>
+      <div style="margin-top:8px;display:inline-flex;align-items:center;gap:6px;background:#27272a;padding:4px 12px;border-radius:12px;border:1px solid #f59e0b">
+        <span style="font-size:13px">🪙</span>
+        <b id="myCoinBalance" style="font-size:12px;color:#fbbf24">500 Koin</b>
       </div>
       </div>
     </div>
@@ -1044,6 +1062,95 @@ window.submitExtraAccount = async () => {
 setInterval(() => {
   if (me && Object.keys(usersCache).length) window.renderSavedAccounts();
 }, 2000);
+
+window.giftTargetUser = null;
+window.giftContext = "profile";
+window.lastShownGiftId = null;
+
+window.getUserCoins = (u) => {
+  if (!u || !usersCache[u]) return 0;
+  if (typeof usersCache[u].coins === "number") return usersCache[u].coins;
+  return u === "tama" ? 999999 : 500;
+};
+
+setInterval(() => {
+  if (!me || !usersCache[me]) return;
+  const c = window.getUserCoins(me);
+  const el = document.getElementById("myCoinBalance");
+  if (el) el.innerText = c.toLocaleString("id-ID") + " Koin";
+  const gBtn = document.getElementById("upGiftBtn");
+  const upNameEl = document.getElementById("upName");
+  if (gBtn && upNameEl) {
+    const m = upNameEl.innerText.match(/@([a-z0-9_]+)/i);
+    const targetU = m ? m[1] : null;
+    if (targetU && targetU !== me) {
+      gBtn.style.display = "inline-block";
+      gBtn.onclick = () => openGiftModal(targetU, "profile");
+    } else {
+      gBtn.style.display = "none";
+    }
+  }
+}, 1200);
+
+window.openGiftModal = (target, ctx) => {
+  if (!target) return;
+  if (target === me) return alert("Tidak bisa mengirim gift ke diri sendiri!");
+  window.giftTargetUser = target;
+  window.giftContext = ctx || "profile";
+  document.getElementById("giftTargetLabel").innerText = "@" + target;
+  document.getElementById("giftModalCoin").innerText = window.getUserCoins(me).toLocaleString("id-ID") + " Koin";
+  document.getElementById("giftModal").style.display = "flex";
+};
+
+window.triggerGiftAnimation = (sender, receiver, icon, name) => {
+  const layer = document.getElementById("giftAnimLayer");
+  if (!layer) return;
+  const div = document.createElement("div");
+  div.className = "gift-anim-box";
+  div.innerHTML = `<div style="font-size:48px;line-height:1.1">${icon}</div><div style="font-size:14px;font-weight:800;color:#fbbf24;margin-top:4px">${name}</div><div style="font-size:12px;color:#fff;margin-top:2px"><b>@${sender}</b> ➔ <b>@${receiver}</b></div>`;
+  layer.appendChild(div);
+  setTimeout(() => div.remove(), 3100);
+};
+
+onValue(ref(db, "latestGift"), (snap) => {
+  const g = snap.val();
+  if (!g || !g.id || g.id === window.lastShownGiftId) return;
+  window.lastShownGiftId = g.id;
+  if (Date.now() - (g.ts || 0) < 10000) {
+    window.triggerGiftAnimation(g.sender, g.receiver, g.icon, g.name);
+  }
+});
+
+window.sendGiftItem = async (icon, name, cost) => {
+  const target = window.giftTargetUser;
+  if (!target || !usersCache[target]) return;
+  const myCoins = window.getUserCoins(me);
+  if (myCoins < cost) return alert("Koin kamu tidak cukup! Minta top-up koin ke Owner @tama.");
+  const targetCoins = window.getUserCoins(target);
+  await update(ref(db, "users/" + me), { coins: myCoins - cost });
+  await update(ref(db, "users/" + target), { coins: targetCoins + cost });
+  const giftId = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+  await set(ref(db, "latestGift"), { id: giftId, sender: me, receiver: target, icon, name, cost, ts: Date.now() });
+  if (window.giftContext === "live" && window.activeLiveHost) {
+    await push(ref(db, `lives/${window.activeLiveHost}/comments`), {
+      user: me,
+      text: `mengirim ${icon} ${name} (${cost} Koin)!`,
+      ts: Date.now()
+    });
+  }
+  document.getElementById("giftModal").style.display = "none";
+};
+
+window.adminGiveCoins = async () => {
+  if (me !== "tama") return;
+  const u = document.getElementById("adminTargetUser").value.trim().toLowerCase().replace(/^@/, "");
+  if (!u || !usersCache[u]) return alert("Username tidak ditemukan!");
+  const amtStr = prompt(`Jumlah koin yang ingin ditambahkan ke @${u}:`, "1000");
+  const amt = parseInt(amtStr, 10);
+  if (isNaN(amt) || amt <= 0) return;
+  await update(ref(db, "users/" + u), { coins: window.getUserCoins(u) + amt });
+  alert(`Berhasil menambahkan ${amt.toLocaleString("id-ID")} Koin ke @${u}!`);
+};
 </script>
 
 <div id="followModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:9999;align-items:center;justify-content:center;padding:16px">
@@ -1072,6 +1179,7 @@ setInterval(() => {
   <div style="display:flex;gap:8px">
     <input id="liveChatInput" placeholder="Tulis komentar live..." style="margin:0;flex:1">
     <button onclick="sendLiveComment()" style="width:auto;margin:0;padding:0 16px;background:#e11d48">Kirim</button>
+    <button onclick="openGiftModal(window.activeLiveHost, 'live')" style="width:auto;margin:0;padding:0 12px;background:linear-gradient(90deg,#f59e0b,#d97706);font-weight:700">🎁</button>
   </div>
 </div>
 
@@ -1085,7 +1193,7 @@ setInterval(() => {
       <div><b id="upFollowers" style="color:#fff;font-size:15px">0</b><div style="font-size:11px;color:#a1a1aa">Pengikut</div></div>
       <div><b id="upFollowing" style="color:#fff;font-size:15px">0</b><div style="font-size:11px;color:#a1a1aa">Mengikuti</div></div>
     </div>
-    <button id="upFollowBtn" style="margin:0;font-weight:700">+ Ikuti</button>
+    <div style="display:flex;gap:8px"><button id="upFollowBtn" style="margin:0;font-weight:700;flex:1">+ Ikuti</button><button id="upGiftBtn" style="width:auto;margin:0;padding:0 14px;background:linear-gradient(90deg,#f59e0b,#d97706);font-weight:700">🎁 Gift</button></div>
   </div>
 </div>
 
@@ -1115,5 +1223,32 @@ setInterval(() => {
     <button onclick="submitExtraAccount()" style="margin:0;background:#e11d48;font-weight:700">Masuk / Daftar & Simpan</button>
   </div>
 </div>
+
+<div id="giftModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:10002;align-items:flex-end;justify-content:center">
+  <div style="background:#18181b;border-top:2px solid #f59e0b;border-radius:20px 20px 0 0;width:100%;max-width:440px;padding:18px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <div>
+        <b style="font-size:15px;color:#fff">🎁 Kirim Gift ke <span id="giftTargetLabel" style="color:#fbbf24">@user</span></b>
+        <div style="font-size:11px;color:#a1a1aa">Saldo kamu: <b id="giftModalCoin" style="color:#fbbf24">0 Koin</b></div>
+      </div>
+      <button onclick="document.getElementById('giftModal').style.display='none'" style="width:auto;margin:0;padding:4px 10px;background:#27272a;font-size:12px">Tutup</button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
+      <button onclick="sendGiftItem('🌹','Mawar Merah',10)" style="margin:0;background:#27272a;border:1px solid #3f3f46;padding:10px;text-align:center">
+        <div style="font-size:26px">🌹</div><div style="font-size:12px;font-weight:700">Mawar Merah</div><div style="font-size:11px;color:#fbbf24">🪙 10 Koin</div>
+      </button>
+      <button onclick="sendGiftItem('🔥','Api Membara',50)" style="margin:0;background:#27272a;border:1px solid #3f3f46;padding:10px;text-align:center">
+        <div style="font-size:26px">🔥</div><div style="font-size:12px;font-weight:700">Api Membara</div><div style="font-size:11px;color:#fbbf24">🪙 50 Koin</div>
+      </button>
+      <button onclick="sendGiftItem('💎','Berlian Sultan',200)" style="margin:0;background:#27272a;border:1px solid #3f3f46;padding:10px;text-align:center">
+        <div style="font-size:26px">💎</div><div style="font-size:12px;font-weight:700">Berlian Sultan</div><div style="font-size:11px;color:#fbbf24">🪙 200 Koin</div>
+      </button>
+      <button onclick="sendGiftItem('🐉','Naga VOID VIP',1000)" style="margin:0;background:linear-gradient(135deg,#3b0764,#701a75);border:1px solid #e879f9;padding:10px;text-align:center">
+        <div style="font-size:26px">🐉</div><div style="font-size:12px;font-weight:700">Naga VOID VIP</div><div style="font-size:11px;color:#fbbf24">🪙 1.000 Koin</div>
+      </button>
+    </div>
+  </div>
+</div>
+<div id="giftAnimLayer"></div>
 </body>
 </html>
