@@ -73,6 +73,7 @@ video.call-vid{width:100%;max-height:38vh;background:#000;border-radius:14px;bor
     <input type="file" id="postFile" accept="image/*">
     <button onclick="submitPost('feed')">Posting ke Feed</button>
     <button class="sec" onclick="submitPost('story')">Upload ke Story 24 Jam (Khusus Teman)</button>
+    <button onclick="startLiveBroadcast()" style="background:linear-gradient(90deg,#dc2626,#e11d48);margin-top:8px;font-weight:700">🔴 Mulai Siaran Langsung (LIVE)</button>
   </div>
 
   <!-- TAB CHAT GLOBAL (FOTO + VN + TEKS) -->
@@ -114,6 +115,13 @@ video.call-vid{width:100%;max-height:38vh;background:#000;border-radius:14px;bor
       </div>
     </div>
 
+    <div style="margin-top:14px">
+      <label style="display:block;font-size:12px;color:#a1a1aa;margin-bottom:4px">Bio Profil:</label>
+      <div style="display:flex;gap:8px">
+        <input id="bioInput" placeholder="Tulis bio singkat kamu..." style="margin:0;flex:1">
+        <button onclick="saveBio()" style="width:auto;margin:0;padding:0 14px;background:#27272a">Simpan</button>
+      </div>
+    </div>
     <label style="display:block;font-size:12px;color:#e879f9;margin-top:16px;font-weight:700">Upload Avatar Video Bergerak / Foto:</label>
     <input type="file" id="avFile" accept="video/*,image/*">
     <button onclick="saveAvatar()">Pasang Avatar Bergerak</button>
@@ -150,6 +158,7 @@ video.call-vid{width:100%;max-height:38vh;background:#000;border-radius:14px;bor
   <div id="storyOwner" style="margin-bottom:10px;font-weight:700"></div>
   <img id="storyImg" style="max-width:100%;max-height:70vh;border-radius:14px;display:none">
   <div id="storyCaption" style="margin-top:14px;font-size:18px;text-align:center"></div>
+    <button id="storyLikeBtn" onclick="toggleStoryLike()" style="width:auto;margin:10px auto 4px;padding:8px 18px;background:#27272a;font-size:14px">🤍 Suka (0)</button>
   <p style="font-size:11px;color:#a1a1aa;margin-top:20px">Ketuk layar untuk menutup</p>
 </div>
 
@@ -459,6 +468,9 @@ function startApp() {
     if (usersCache[me]) {
       document.getElementById("myAvPreview").innerHTML = renderAvatar(me, 68);
       document.getElementById("profName").innerHTML = nameWithBadge(me);
+    document.getElementById("profBio").innerText = usersCache[me].bio || "Member VOID SOSMED";
+    const bi = document.getElementById("bioInput");
+    if (bi && document.activeElement !== bi) bi.value = usersCache[me].bio || "";
       document.getElementById("frameSelect").value = usersCache[me].frame || "none";
     const myFollowers = Object.keys(usersCache).filter(u => u !== me && usersCache[u]?.friends?.[me]);
     const myFollowing = Object.keys(usersCache[me]?.friends || {}).filter(u => u !== me && usersCache[me].friends[u] && usersCache[u]);
@@ -480,17 +492,12 @@ function startApp() {
   });
 
   onValue(ref(db, "stories"), (snap) => {
-    const data = snap.val() || {};
-    const now = Date.now();
-    const myFriends = usersCache[me]?.friends || { [me]: true };
-    const sb = document.getElementById("storyBar");
-    sb.innerHTML = Object.entries(data)
-      .filter(([_, s]) => (now - s.ts < 86400000) && (s.user === me || myFriends[s.user]))
-      .map(([id, s]) => `<div class="story-item" onclick='openStory(${JSON.stringify(s).replace(/'/g,"&#39;")})'>
-        <div class="story-ring">${renderAvatar(s.user, 56)}</div>
-        <div style="margin-top:4px;overflow:hidden;text-overflow:ellipsis">@${s.user}</div>
-      </div>`).join("") || `<div style="font-size:12px;color:#71717a">Belum ada story teman dalam 24 jam terakhir</div>`;
-  });
+  window.storiesCache = snap.val() || {};
+  window.renderStoryBarAll();
+  if (window.currentStoryId && window.storiesCache[window.currentStoryId]) {
+    window.renderStoryLikeBtn(window.currentStoryId);
+  }
+});
 
   onValue(ref(db, "posts"), (snap) => {
     postsCache = snap.val() || {};
@@ -525,11 +532,13 @@ function startApp() {
   });
 }
 
-window.openStory = (s) => {
-  document.getElementById("storyOwner").innerHTML = nameWithBadge(s.user);
+window.openStory = (st) => {
+  window.currentStoryId = st._id || null;
+  document.getElementById("storyOwner").innerHTML = nameWithBadge(st.user);
   const img = document.getElementById("storyImg");
-  if (s.img) { img.src = s.img; img.style.display = "block"; } else { img.style.display = "none"; }
-  document.getElementById("storyCaption").innerText = s.text || "";
+  if (st.img) { img.src = st.img; img.style.display = "block"; } else { img.style.display = "none"; }
+  document.getElementById("storyCaption").innerText = st.text || "";
+  if (window.currentStoryId) window.renderStoryLikeBtn(window.currentStoryId);
   document.getElementById("storyModal").style.display = "flex";
 };
 
@@ -548,6 +557,106 @@ window.openFollowModal = (mode) => {
     : `<p style="text-align:center;color:#71717a;font-size:13px;padding:20px 0">Belum ada data ${mode === "followers" ? "pengikut" : "mengikuti"}.</p>`;
   modal.style.display = "flex";
 };
+
+window.storiesCache = {};
+window.livesCache = {};
+window.currentStoryId = null;
+window.activeLiveHost = null;
+window.localLiveStream = null;
+
+window.renderStoryBarAll = () => {
+  const sb = document.getElementById("storyBar");
+  if (!sb) return;
+  const now = Date.now();
+  const myFriends = usersCache[me]?.friends || { [me]: true };
+  const liveBadges = Object.entries(window.livesCache || {})
+    .filter(([u, l]) => l && l.active && (now - (l.ts || 0) < 3600000))
+    .map(([u]) => `<div class="story-item" onclick="watchLive('${u}')"><div class="story-ring" style="background:linear-gradient(45deg,#ef4444,#f97316);position:relative">${renderAvatar(u, 56)}<span style="position:absolute;bottom:-4px;left:50%;transform:translateX(-50%);background:#dc2626;color:#fff;font-size:9px;font-weight:800;padding:1px 5px;border-radius:4px">LIVE</span></div><div style="margin-top:6px;overflow:hidden;text-overflow:ellipsis;color:#f87171;font-weight:700">@${u}</div></div>`).join("");
+  const storyItems = Object.entries(window.storiesCache || {})
+    .filter(([_, st]) => (now - st.ts < 86400000) && (st.user === me || myFriends[st.user]))
+    .map(([id, st]) => `<div class="story-item" onclick='openStory(${JSON.stringify({ ...st, _id: id }).replace(/'/g, "&#39;")})'><div class="story-ring">${renderAvatar(st.user, 56)}</div><div style="margin-top:4px;overflow:hidden;text-overflow:ellipsis">@${st.user}</div></div>`).join("");
+  sb.innerHTML = (liveBadges + storyItems) || `<div style="font-size:12px;color:#71717a">Belum ada story atau live dalam 24 jam terakhir</div>`;
+};
+
+onValue(ref(db, "lives"), (snap) => {
+  window.livesCache = snap.val() || {};
+  window.renderStoryBarAll();
+  if (window.activeLiveHost && window.livesCache[window.activeLiveHost]) {
+    const cmts = Object.values(window.livesCache[window.activeLiveHost].comments || {});
+    const box = document.getElementById("liveChatBox");
+    box.innerHTML = cmts.map(c => `<div style="font-size:13px"><b>${nameWithBadge(c.user)}:</b> <span style="color:#e4e4e7">${c.text}</span></div>`).join("") || `<div style="font-size:12px;color:#71717a">Belum ada komentar live...</div>`;
+    box.scrollTop = box.scrollHeight;
+  }
+});
+
+window.saveBio = async () => {
+  const val = document.getElementById("bioInput").value.trim();
+  await update(ref(db, "users/" + me), { bio: val });
+  alert("Bio profil berhasil diperbarui!");
+};
+
+window.renderStoryLikeBtn = (id) => {
+  const st = window.storiesCache?.[id];
+  const btn = document.getElementById("storyLikeBtn");
+  if (!st || !btn) return;
+  const likes = st.likes || {};
+  const count = Object.keys(likes).length;
+  const liked = !!likes[me];
+  btn.innerText = `${liked ? "❤️ Disukai" : "🤍 Suka"} (${count})`;
+  btn.style.background = liked ? "#be123c" : "#27272a";
+};
+
+window.toggleStoryLike = async () => {
+  if (!window.currentStoryId) return;
+  const liked = !!window.storiesCache?.[window.currentStoryId]?.likes?.[me];
+  await update(ref(db, `stories/${window.currentStoryId}/likes`), { [me]: liked ? null : true });
+};
+
+window.startLiveBroadcast = async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: true });
+    window.localLiveStream = stream;
+    window.activeLiveHost = me;
+    const vid = document.getElementById("liveVideoEl");
+    vid.srcObject = stream;
+    vid.muted = true;
+    document.getElementById("liveHostLabel").innerHTML = nameWithBadge(me);
+    document.getElementById("liveViewerBanner").style.display = "none";
+    await set(ref(db, "lives/" + me), { active: true, ts: Date.now(), comments: {} });
+    document.getElementById("liveModal").style.display = "flex";
+  } catch (e) {
+    alert("Gagal membuka kamera/mikrofon: " + e.message);
+  }
+};
+
+window.watchLive = (host) => {
+  window.activeLiveHost = host;
+  const vid = document.getElementById("liveVideoEl");
+  vid.srcObject = null;
+  document.getElementById("liveHostLabel").innerHTML = nameWithBadge(host);
+  document.getElementById("liveViewerBanner").style.display = "block";
+  document.getElementById("liveModal").style.display = "flex";
+};
+
+window.sendLiveComment = async () => {
+  const inp = document.getElementById("liveChatInput");
+  const text = inp.value.trim();
+  if (!text || !window.activeLiveHost) return;
+  inp.value = "";
+  await push(ref(db, `lives/${window.activeLiveHost}/comments`), { user: me, text, ts: Date.now() });
+};
+
+window.stopOrLeaveLive = async () => {
+  if (window.localLiveStream) {
+    window.localLiveStream.getTracks().forEach(t => t.stop());
+    window.localLiveStream = null;
+  }
+  if (window.activeLiveHost === me) {
+    await update(ref(db, "lives/" + me), { active: false });
+  }
+  window.activeLiveHost = null;
+  document.getElementById("liveModal").style.display = "none";
+};
 </script>
 
 <div id="followModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:9999;align-items:center;justify-content:center;padding:16px">
@@ -557,6 +666,25 @@ window.openFollowModal = (mode) => {
       <button onclick="document.getElementById('followModal').style.display='none'" style="width:auto;margin:0;padding:4px 10px;background:#27272a;font-size:12px">Tutup</button>
     </div>
     <div id="followModalList" style="padding:12px 16px;overflow-y:auto"></div>
+  </div>
+</div>
+
+<div id="liveModal" style="display:none;position:fixed;inset:0;background:#09090b;z-index:9999;flex-direction:column;padding:14px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+    <div style="display:flex;align-items:center;gap:8px">
+      <span style="background:#dc2626;color:#fff;font-size:11px;font-weight:800;padding:3px 8px;border-radius:6px">● LIVE</span>
+      <b id="liveHostLabel" style="color:#fff;font-size:14px">@host</b>
+    </div>
+    <button onclick="stopOrLeaveLive()" style="width:auto;margin:0;padding:6px 12px;background:#dc2626;font-size:12px">Keluar / Akhiri</button>
+  </div>
+  <div style="position:relative;width:100%;height:42vh;background:#000;border-radius:14px;overflow:hidden;border:1px solid #27272a;display:flex;align-items:center;justify-content:center">
+    <video id="liveVideoEl" autoplay playsinline style="width:100%;height:100%;object-fit:cover"></video>
+    <div id="liveViewerBanner" style="display:none;position:absolute;bottom:10px;left:10px;right:10px;background:rgba(0,0,0,0.65);padding:8px 12px;border-radius:10px;font-size:12px;color:#e4e4e7;text-align:center">Menonton siaran langsung • Kirim komentar di bawah!</div>
+  </div>
+  <div id="liveChatBox" style="flex:1;overflow-y:auto;margin:10px 0;padding:8px;background:#18181b;border-radius:12px;border:1px solid #27272a;display:flex;flex-direction:column;gap:6px"></div>
+  <div style="display:flex;gap:8px">
+    <input id="liveChatInput" placeholder="Tulis komentar live..." style="margin:0;flex:1">
+    <button onclick="sendLiveComment()" style="width:auto;margin:0;padding:0 16px;background:#e11d48">Kirim</button>
   </div>
 </div>
 </body>
