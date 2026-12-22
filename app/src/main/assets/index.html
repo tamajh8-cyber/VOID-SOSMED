@@ -212,7 +212,7 @@ window.renderAvatar = (u, size=42) => {
 window.nameWithBadge = (u) => {
   const v = usersCache[u]?.verified ? `<span class="badge"></span>` : "";
   const o = u === "tama" ? `<span style="background:linear-gradient(90deg,#f59e0b,#ec4899,#8b5cf6);color:#fff;font-size:9px;font-weight:800;padding:2px 6px;border-radius:6px;margin-left:5px;letter-spacing:0.5px;box-shadow:0 0 8px rgba(236,72,153,0.6)">OWNER</span>` : "";
-  return `<b>@${u}</b>${v}${o}`;
+  return `<b onclick="event.stopPropagation();openUserProfile('${u}')" style="cursor:pointer">@${u}</b>${v}${o}`;
 };
 
 window.loginOrReg = async () => {
@@ -297,6 +297,7 @@ window.toggleFriend = async (target) => {
 window.submitPost = async (type) => {
   const text = document.getElementById("postText").value.trim();
   const file = document.getElementById("postFile").files[0];
+  if (file && file.size > 2621440) return alert("Ukuran file terlalu besar! Maksimal 2.5 MB agar aplikasi tetap ringan.");
   const img = await fileToBase64(file, true);
   if (!text && !img) return alert("Isi teks atau pilih foto!");
   const path = type === "story" ? "stories" : "posts";
@@ -675,6 +676,132 @@ window.deletePost = async (id) => {
   if (!confirm("Hapus postingan ini secara permanen?")) return;
   await set(ref(db, "posts/" + id), null);
 };
+
+window.rtcPeers = {};
+window.viewerPeer = null;
+const rtcConfig = { iceServers: [{ urls: "stun:google.com" }] };
+
+window.openUserProfile = (u) => {
+  if (!u || !usersCache[u]) return;
+  const info = usersCache[u];
+  const followers = Object.keys(usersCache).filter(x => x !== u && usersCache[x]?.friends?.[u]);
+  const following = Object.keys(info.friends || {}).filter(x => x !== u && info.friends[x] && usersCache[x]);
+  document.getElementById("upAvatar").innerHTML = renderAvatar(u, 72);
+  document.getElementById("upName").innerHTML = nameWithBadge(u);
+  document.getElementById("upBio").innerText = info.bio || "Member VOID SOSMED";
+  document.getElementById("upFollowers").innerText = followers.length;
+  document.getElementById("upFollowing").innerText = following.length;
+  const btn = document.getElementById("upFollowBtn");
+  if (u === me) {
+    btn.style.display = "none";
+  } else {
+    btn.style.display = "block";
+    const isFollowing = !!usersCache[me]?.friends?.[u];
+    btn.innerText = isFollowing ? "✓ Mengikuti" : "+ Ikuti";
+    btn.style.background = isFollowing ? "#27272a" : "#e11d48";
+    btn.onclick = async () => {
+      await update(ref(db, `users/${me}/friends`), { [u]: isFollowing ? null : true });
+      openUserProfile(u);
+    };
+  }
+  document.getElementById("userProfileModal").style.display = "flex";
+};
+
+// Override startLiveBroadcast agar menerima koneksi WebRTC dari penonton
+window.startLiveBroadcast = async () => {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: true });
+    window.localLiveStream = stream;
+    window.activeLiveHost = me;
+    const vid = document.getElementById("liveVideoEl");
+    vid.srcObject = stream;
+    vid.muted = true;
+    document.getElementById("liveHostLabel").innerHTML = nameWithBadge(me);
+    document.getElementById("liveViewerBanner").style.display = "none";
+    await set(ref(db, "lives/" + me), { active: true, ts: Date.now(), comments: {}, viewers: {} });
+    document.getElementById("liveModal").style.display = "flex";
+
+    onValue(ref(db, `lives/${me}/viewers`), async (snap) => {
+      if (window.activeLiveHost !== me || !window.localLiveStream) return;
+      const viewers = snap.val() || {};
+      for (const [vUser, vData] of Object.entries(viewers)) {
+        if (vData?.offer && !window.rtcPeers[vUser]) {
+          const pc = new RTCPeerConnection(rtcConfig);
+          window.rtcPeers[vUser] = pc;
+          window.localLiveStream.getTracks().forEach(t => pc.addTrack(t, window.localLiveStream));
+          pc.onicecandidate = (e) => {
+            if (e.candidate) push(ref(db, `lives/${me}/viewers/${vUser}/hostCandidates`), e.candidate.toJSON());
+          };
+          await pc.setRemoteDescription(new RTCSessionDescription(vData.offer));
+          const ans = await pc.createAnswer();
+          await pc.setLocalDescription(ans);
+          await update(ref(db, `lives/${me}/viewers/${vUser}`), { answer: { type: ans.type, sdp: ans.sdp } });
+          onValue(ref(db, `lives/${me}/viewers/${vUser}/viewerCandidates`), (cSnap) => {
+            Object.values(cSnap.val() || {}).forEach(c => pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {}));
+          });
+        }
+      }
+    });
+  } catch (e) {
+    alert("Gagal membuka kamera/mikrofon: " + e.message);
+  }
+};
+
+// Override watchLive agar menerima stream kamera langsung dari Host
+window.watchLive = async (host) => {
+  window.activeLiveHost = host;
+  const vid = document.getElementById("liveVideoEl");
+  vid.srcObject = null;
+  vid.muted = false;
+  document.getElementById("liveHostLabel").innerHTML = nameWithBadge(host);
+  const banner = document.getElementById("liveViewerBanner");
+  banner.innerText = "Menghubungkan video siaran langsung...";
+  banner.style.display = "block";
+  document.getElementById("liveModal").style.display = "flex";
+
+  if (window.viewerPeer) { window.viewerPeer.close(); window.viewerPeer = null; }
+  const pc = new RTCPeerConnection(rtcConfig);
+  window.viewerPeer = pc;
+  pc.ontrack = (e) => {
+    vid.srcObject = e.streams[0];
+    banner.style.display = "none";
+  };
+  pc.onicecandidate = (e) => {
+    if (e.candidate) push(ref(db, `lives/${host}/viewers/${me}/viewerCandidates`), e.candidate.toJSON());
+  };
+  pc.addTransceiver("video", { direction: "recvonly" });
+  pc.addTransceiver("audio", { direction: "recvonly" });
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await set(ref(db, `lives/${host}/viewers/${me}`), { offer: { type: offer.type, sdp: offer.sdp } });
+
+  onValue(ref(db, `lives/${host}/viewers/${me}/answer`), async (snap) => {
+    const ans = snap.val();
+    if (ans && !pc.currentRemoteDescription) {
+      await pc.setRemoteDescription(new RTCSessionDescription(ans));
+    }
+  });
+  onValue(ref(db, `lives/${host}/viewers/${me}/hostCandidates`), (cSnap) => {
+    Object.values(cSnap.val() || {}).forEach(c => pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {}));
+  });
+};
+
+window.stopOrLeaveLive = async () => {
+  if (window.localLiveStream) {
+    window.localLiveStream.getTracks().forEach(t => t.stop());
+    window.localLiveStream = null;
+  }
+  Object.values(window.rtcPeers).forEach(pc => pc.close());
+  window.rtcPeers = {};
+  if (window.viewerPeer) { window.viewerPeer.close(); window.viewerPeer = null; }
+  if (window.activeLiveHost === me) {
+    await set(ref(db, "lives/" + me), null);
+  } else if (window.activeLiveHost) {
+    await set(ref(db, `lives/${window.activeLiveHost}/viewers/${me}`), null);
+  }
+  window.activeLiveHost = null;
+  document.getElementById("liveModal").style.display = "none";
+};
 </script>
 
 <div id="followModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:9999;align-items:center;justify-content:center;padding:16px">
@@ -703,6 +830,20 @@ window.deletePost = async (id) => {
   <div style="display:flex;gap:8px">
     <input id="liveChatInput" placeholder="Tulis komentar live..." style="margin:0;flex:1">
     <button onclick="sendLiveComment()" style="width:auto;margin:0;padding:0 16px;background:#e11d48">Kirim</button>
+  </div>
+</div>
+
+<div id="userProfileModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:9999;align-items:center;justify-content:center;padding:16px">
+  <div style="background:#18181b;border:1px solid #27272a;border-radius:18px;width:100%;max-width:360px;padding:18px;text-align:center;position:relative">
+    <button onclick="document.getElementById('userProfileModal').style.display='none'" style="position:absolute;top:12px;right:12px;width:auto;margin:0;padding:4px 10px;background:#27272a;font-size:12px">Tutup</button>
+    <div id="upAvatar" style="display:flex;justify-content:center;margin-bottom:10px"></div>
+    <div id="upName" style="font-size:17px;color:#fff"></div>
+    <p id="upBio" style="font-size:12px;color:#a1a1aa;margin:6px 0 12px"></p>
+    <div style="display:flex;justify-content:center;gap:24px;margin-bottom:14px">
+      <div><b id="upFollowers" style="color:#fff;font-size:15px">0</b><div style="font-size:11px;color:#a1a1aa">Pengikut</div></div>
+      <div><b id="upFollowing" style="color:#fff;font-size:15px">0</b><div style="font-size:11px;color:#a1a1aa">Mengikuti</div></div>
+    </div>
+    <button id="upFollowBtn" style="margin:0;font-weight:700">+ Ikuti</button>
   </div>
 </div>
 </body>
